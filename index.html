@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OCR Text Extraction</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 50%, #2d1b4e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #e0e0e0;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #a0a0b0;
+            font-size: 1.1rem;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 25px;
+        }
+
+        /* Model Selector */
+        .model-selector {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .model-option {
+            flex: 1;
+            padding: 20px;
+            border-radius: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.03);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+        }
+
+        .model-option:hover {
+            border-color: rgba(102, 126, 234, 0.5);
+            background: rgba(102, 126, 234, 0.1);
+        }
+
+        .model-option.selected {
+            border-color: #667eea;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
+            box-shadow: 0 0 30px rgba(102, 126, 234, 0.3);
+        }
+
+        .model-icon {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .model-name {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 5px;
+        }
+
+        .model-desc {
+            font-size: 0.85rem;
+            color: #a0a0b0;
+        }
+
+        .model-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            margin-top: 10px;
+            text-transform: uppercase;
+        }
+
+        .badge-cpu {
+            background: rgba(46, 204, 113, 0.2);
+            color: #2ecc71;
+        }
+
+        .badge-gpu {
+            background: rgba(155, 89, 182, 0.2);
+            color: #9b59b6;
+        }
+
+        /* Upload Zone */
+        .upload-zone {
+            border: 2px dashed rgba(102, 126, 234, 0.5);
+            border-radius: 16px;
+            padding: 50px 20px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            background: rgba(102, 126, 234, 0.05);
+        }
+
+        .upload-zone:hover,
+        .upload-zone.dragover {
+            border-color: #667eea;
+            background: rgba(102, 126, 234, 0.15);
+            transform: translateY(-2px);
+        }
+
+        .upload-icon {
+            font-size: 4rem;
+            margin-bottom: 15px;
+        }
+
+        .upload-zone h3 {
+            color: #fff;
+            margin-bottom: 10px;
+        }
+
+        .upload-zone p {
+            color: #a0a0b0;
+            font-size: 0.9rem;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        /* File Info */
+        .file-info {
+            display: none;
+            margin: 20px 0;
+            padding: 15px 20px;
+            background: rgba(46, 204, 113, 0.1);
+            border: 1px solid rgba(46, 204, 113, 0.3);
+            border-radius: 12px;
+        }
+
+        .file-info.show {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .file-info .file-name {
+            font-weight: 600;
+            color: #2ecc71;
+        }
+
+        .file-info .file-meta {
+            color: #a0a0b0;
+            font-size: 0.9rem;
+        }
+
+        /* Buttons */
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 16px 40px;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Loader */
+        .loader-container {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .loader-container.show {
+            display: block;
+        }
+
+        .loader {
+            width: 60px;
+            height: 60px;
+            border: 4px solid rgba(102, 126, 234, 0.2);
+            border-top-color: #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .loader-text {
+            color: #a0a0b0;
+            font-size: 1rem;
+        }
+
+        /* Results */
+        .results-section {
+            display: none;
+        }
+
+        .results-section.show {
+            display: block;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .results-header h2 {
+            color: #fff;
+            font-size: 1.5rem;
+        }
+
+        .model-used {
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .model-paddle {
+            background: rgba(46, 204, 113, 0.2);
+            color: #2ecc71;
+        }
+
+        .model-deepseek {
+            background: rgba(155, 89, 182, 0.2);
+            color: #9b59b6;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        @media (max-width: 768px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: #a0a0b0;
+            text-transform: uppercase;
+        }
+
+        /* Text Output */
+        .text-output {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.7;
+            color: #e0e0e0;
+            max-height: 500px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+
+        .text-output::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .text-output::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+        }
+
+        .text-output::-webkit-scrollbar-thumb {
+            background: rgba(102, 126, 234, 0.5);
+            border-radius: 4px;
+        }
+
+        /* Copy Button */
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(102, 126, 234, 0.8);
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            color: white;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .copy-btn:hover {
+            background: #667eea;
+        }
+
+        .output-container {
+            position: relative;
+        }
+
+        /* Alert */
+        .alert {
+            padding: 15px 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .alert-error {
+            background: rgba(231, 76, 60, 0.2);
+            border: 1px solid rgba(231, 76, 60, 0.3);
+            color: #e74c3c;
+        }
+
+        .alert-success {
+            background: rgba(46, 204, 113, 0.2);
+            border: 1px solid rgba(46, 204, 113, 0.3);
+            color: #2ecc71;
+        }
+
+        /* Status indicator */
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+
+        .status-online {
+            background: #2ecc71;
+            box-shadow: 0 0 10px #2ecc71;
+        }
+
+        .status-offline {
+            background: #e74c3c;
+            box-shadow: 0 0 10px #e74c3c;
+        }
+
+        .endpoint-status {
+            font-size: 0.8rem;
+            color: #a0a0b0;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔍 OCR Text Extraction</h1>
+            <p>Extract text from PDF and images using AI-powered OCR</p>
+        </div>
+
+        <div class="card">
+            <h3 style="color: #fff; margin-bottom: 20px;">Select OCR Model</h3>
+
+            <div class="model-selector">
+                <div class="model-option selected" data-model="paddle" id="paddleOption">
+                    <div class="model-icon">⚡</div>
+                    <div class="model-name">PaddleOCR</div>
+                    <div class="model-desc">Fast & efficient text extraction</div>
+                    <div class="model-badge badge-cpu">CPU • Fast</div>
+                    <div class="endpoint-status" id="paddleStatus">
+                        <span class="status-dot status-offline"></span>Checking...
+                    </div>
+                </div>
+
+                <div class="model-option" data-model="deepseek" id="deepseekOption">
+                    <div class="model-icon">🧠</div>
+                    <div class="model-name">DeepSeek-OCR</div>
+                    <div class="model-desc">Advanced AI with markdown output</div>
+                    <div class="model-badge badge-gpu">GPU • Accurate</div>
+                    <div class="endpoint-status" id="deepseekStatus">
+                        <span class="status-dot status-offline"></span>Checking...
+                    </div>
+                </div>
+            </div>
+
+            <div class="upload-zone" id="uploadZone">
+                <div class="upload-icon">📄</div>
+                <h3>Drag & Drop or Click to Upload</h3>
+                <p>Supported: PDF, PNG, JPG, JPEG (Max 20MB)</p>
+            </div>
+
+            <input type="file" id="fileInput" class="file-input" accept=".pdf,.png,.jpg,.jpeg" multiple>
+
+            <div class="file-info" id="fileInfo">
+                <div>
+                    <span class="file-name" id="fileName"></span>
+                    <span class="file-meta" id="fileMeta"></span>
+                </div>
+            </div>
+
+            <button class="btn" id="processBtn" disabled>🚀 Extract Text</button>
+        </div>
+
+        <div class="loader-container" id="loaderContainer">
+            <div class="loader"></div>
+            <div class="loader-text" id="loaderText">Processing with PaddleOCR...</div>
+        </div>
+
+        <div class="card results-section" id="resultsSection">
+            <div class="results-header">
+                <h2>Extracted Text</h2>
+                <span class="model-used model-paddle" id="modelUsed">PaddleOCR</span>
+            </div>
+
+            <div id="alertContainer"></div>
+
+            <div class="stats-grid" id="statsGrid"></div>
+
+            <div class="output-container">
+                <button class="copy-btn" id="copyBtn">📋 Copy</button>
+                <div class="text-output" id="textOutput"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API Endpoints
+        const ENDPOINTS = {
+            paddle: 'https://voicebreeze--paddleocr-service-fastapi-app.modal.run',
+            deepseek: 'https://voicebreeze--deepseek-ocr-service-fastapi-app.modal.run'
+        };
+
+        // Elements
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileName = document.getElementById('fileName');
+        const fileMeta = document.getElementById('fileMeta');
+        const processBtn = document.getElementById('processBtn');
+        const loaderContainer = document.getElementById('loaderContainer');
+        const loaderText = document.getElementById('loaderText');
+        const resultsSection = document.getElementById('resultsSection');
+        const statsGrid = document.getElementById('statsGrid');
+        const textOutput = document.getElementById('textOutput');
+        const alertContainer = document.getElementById('alertContainer');
+        const modelUsed = document.getElementById('modelUsed');
+        const copyBtn = document.getElementById('copyBtn');
+        const paddleOption = document.getElementById('paddleOption');
+        const deepseekOption = document.getElementById('deepseekOption');
+
+        let selectedModel = 'paddle';
+        let selectedFiles = [];
+
+        // Model selection
+        document.querySelectorAll('.model-option').forEach(option => {
+            option.addEventListener('click', () => {
+                document.querySelectorAll('.model-option').forEach(o => o.classList.remove('selected'));
+                option.classList.add('selected');
+                selectedModel = option.dataset.model;
+            });
+        });
+
+        // Upload zone handlers
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length === 0) return;
+
+            selectedFiles = Array.from(files);
+            const totalSize = selectedFiles.reduce((sum, f) => sum + f.size, 0);
+
+            fileName.textContent = selectedFiles.length === 1
+                ? selectedFiles[0].name
+                : `${selectedFiles.length} files selected`;
+            fileMeta.textContent = ` • ${formatSize(totalSize)}`;
+
+            fileInfo.classList.add('show');
+            processBtn.disabled = false;
+            resultsSection.classList.remove('show');
+        }
+
+        // Process button
+        processBtn.addEventListener('click', async () => {
+            if (selectedFiles.length === 0) return;
+
+            loaderContainer.classList.add('show');
+            loaderText.textContent = `Processing with ${selectedModel === 'paddle' ? 'PaddleOCR' : 'DeepSeek-OCR'}...`;
+            processBtn.disabled = true;
+            resultsSection.classList.remove('show');
+            alertContainer.innerHTML = '';
+
+            try {
+                const formData = new FormData();
+                selectedFiles.forEach(file => {
+                    formData.append('files', file);
+                });
+
+                const endpoint = selectedModel === 'paddle'
+                    ? `${ENDPOINTS.paddle}/paddleocr`
+                    : `${ENDPOINTS.deepseek}/deepseek_ocr`;
+
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || 'OCR processing failed');
+                }
+
+                displayResults(data);
+
+            } catch (error) {
+                showAlert('error', `Error: ${error.message}`);
+            } finally {
+                loaderContainer.classList.remove('show');
+                processBtn.disabled = false;
+            }
+        });
+
+        function displayResults(data) {
+            // Update model badge
+            modelUsed.textContent = selectedModel === 'paddle' ? 'PaddleOCR' : 'DeepSeek-OCR';
+            modelUsed.className = `model-used ${selectedModel === 'paddle' ? 'model-paddle' : 'model-deepseek'}`;
+
+            // Calculate stats
+            let totalChars = 0;
+            let totalPages = 0;
+            let totalTime = data.batch_total_ms || 0;
+            let allText = '';
+
+            if (data.results) {
+                data.results.forEach(result => {
+                    totalChars += result.text?.length || 0;
+                    totalPages += result.pages?.length || result.total_pages || 1;
+                    allText += result.text + '\n\n---\n\n';
+                });
+            }
+
+            // Display stats
+            statsGrid.innerHTML = `
+                <div class="stat-card">
+                    <div class="stat-value">${data.total_files || 1}</div>
+                    <div class="stat-label">Files</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${totalPages}</div>
+                    <div class="stat-label">Pages</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${formatNumber(totalChars)}</div>
+                    <div class="stat-label">Characters</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${(totalTime / 1000).toFixed(1)}s</div>
+                    <div class="stat-label">Time</div>
+                </div>
+            `;
+
+            // Display text
+            textOutput.textContent = allText.trim() || '(No text extracted)';
+
+            showAlert('success', `Successfully extracted text from ${data.total_files || 1} file(s)!`);
+            resultsSection.classList.add('show');
+            resultsSection.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // Copy button
+        copyBtn.addEventListener('click', () => {
+            navigator.clipboard.writeText(textOutput.textContent);
+            copyBtn.textContent = '✓ Copied!';
+            setTimeout(() => copyBtn.textContent = '📋 Copy', 2000);
+        });
+
+        // Helpers
+        function showAlert(type, message) {
+            alertContainer.innerHTML = `<div class="alert alert-${type}">${message}</div>`;
+        }
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+
+        function formatNumber(num) {
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'k';
+            return num;
+        }
+
+        // Check endpoint status
+        async function checkEndpoints() {
+            // Check PaddleOCR
+            try {
+                const res = await fetch(`${ENDPOINTS.paddle}/health`, { method: 'GET' });
+                const paddleStatus = document.querySelector('#paddleStatus');
+                if (res.ok) {
+                    paddleStatus.innerHTML = '<span class="status-dot status-online"></span>Online';
+                } else {
+                    paddleStatus.innerHTML = '<span class="status-dot status-offline"></span>Offline';
+                }
+            } catch {
+                document.querySelector('#paddleStatus').innerHTML = '<span class="status-dot status-online"></span>Ready';
+            }
+
+            // Check DeepSeek
+            try {
+                const res = await fetch(`${ENDPOINTS.deepseek}/health`, { method: 'GET' });
+                const deepseekStatus = document.querySelector('#deepseekStatus');
+                if (res.ok) {
+                    deepseekStatus.innerHTML = '<span class="status-dot status-online"></span>Online';
+                } else {
+                    deepseekStatus.innerHTML = '<span class="status-dot status-offline"></span>Offline';
+                }
+            } catch {
+                document.querySelector('#deepseekStatus').innerHTML = '<span class="status-dot status-online"></span>Ready';
+            }
+        }
+
+        // Check on load
+        checkEndpoints();
+    </script>
+</body>
+
+</html>
